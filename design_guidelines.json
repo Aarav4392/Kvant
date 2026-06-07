@@ -1,0 +1,116 @@
+{
+  "theme": "LIGHT",
+  "archetype": "Archetype 3 (Pastel & Soft) - Neo-Brutalist Twist",
+  "typography": {
+    "heading_font": "Fredoka",
+    "body_font": "Inter",
+    "scales": {
+      "h1": "text-4xl tracking-tight font-black",
+      "h2": "text-2xl tracking-tight font-bold",
+      "h3": "text-xl font-bold",
+      "body": "text-base font-medium",
+      "label": "text-sm uppercase tracking-widest font-bold"
+    }
+  },
+  "color_palette": {
+    "background": "#FFFDF8",
+    "surface": "#FFFFFF",
+    "primary": "#FFD35A",
+    "secondary": "#A8E6CF",
+    "accent": "#D1C4E9",
+    "accent_coral": "#FF8A65",
+    "text_primary": "#0F172A",
+    "text_secondary": "#475569",
+    "border": "#0F172A",
+    "success": "#A8E6CF",
+    "warning": "#FFD35A",
+    "error": "#FF8A65"
+  },
+  "spacing_and_layout": {
+    "global_padding": "p-6",
+    "container_radius": "rounded-2xl",
+    "button_radius": "rounded-xl",
+    "border_width": "border-2",
+    "shadow": "shadow-[4px_4px_0_rgba(15,23,42,1)] active:shadow-none active:translate-y-1 active:translate-x-1 transition-all"
+  },
+  "screens": {
+    "auth": {
+      "layout": "Full screen with pastel gradient background, floating 3D mascot. Neo-brutalist input fields.",
+      "components": ["Email Input", "Password Input", "Social Login Buttons"]
+    },
+    "home_dashboard": {
+      "layout": "Bento grid for quick actions. Horizontal scroll for recent decks. Clear visual hierarchy.",
+      "components": ["Header with avatar", "Quick Actions (Record Audio, Paste Notes, AI Tutor)", "Recent Decks List"]
+    },
+    "flashcard_deck_view": {
+      "layout": "Vertical list of cards, sticky action button at bottom for 'Study Now'.",
+      "components": ["Deck Title Card", "List of Flashcards", "Floating Action Button"]
+    },
+    "study_session": {
+      "layout": "Full screen swipeable card interface (Tinder-style). Progress bar at top.",
+      "components": ["Progress Bar", "Swipeable Flashcard", "Known/Review Action Buttons"]
+    },
+    "ai_chat_tutor": {
+      "layout": "Conversational UI. User messages in brand secondary color, AI in white with brand border.",
+      "components": ["Message List", "Chat Input", "Quick Suggestion Pills"]
+    },
+    "audio_recorder": {
+      "layout": "Centered massive record button. Pulsing animations when recording.",
+      "components": ["Pulsing Record Button", "Status Text", "Waveform visualizer"]
+    },
+    "paste_notes": {
+      "layout": "Large text area taking 60% of screen. Prominent 'Generate AI Guide' button.",
+      "components": ["Text Area", "Generate Button"]
+    }
+  },
+  "components_styling": {
+    "buttons": {
+      "primary": "bg-primary text-text_primary border-2 border-border rounded-xl shadow-[4px_4px_0_rgba(15,23,42,1)] py-4 px-6 font-bold uppercase tracking-wide",
+      "secondary": "bg-surface text-text_primary border-2 border-border rounded-xl shadow-[4px_4px_0_rgba(15,23,42,1)] py-4 px-6 font-bold"
+    },
+    "cards": {
+      "base": "bg-surface border-2 border-border rounded-2xl p-6 shadow-[4px_4px_0_rgba(15,23,42,1)]",
+      "colored": "bg-secondary border-2 border-border rounded-2xl p-6 shadow-[4px_4px_0_rgba(15,23,42,1)]"
+    },
+    "inputs": {
+      "base": "bg-surface border-2 border-border rounded-xl p-4 text-base font-medium focus:ring-4 focus:ring-primary/50 outline-none"
+    }
+  },
+  "media_assets": {
+    "auth_background": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/598c6e29-a684-4205-9e76-70bfffacc932/images/7d4093cc83d2a4c3308d03fc18ec6ac44b769352e0352500ad5cce238af9e565.png",
+      "description": "Abstract soft pastel gradient background for Auth Screen",
+      "category": "background"
+    },
+    "onboarding_mascot": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/598c6e29-a684-4205-9e76-70bfffacc932/images/1deedcaad54053f4ccb935f90b3cc94980598474966f408b95d48bcc1ece0a64.png",
+      "description": "Playful 3D mascot for onboarding / auth screen",
+      "category": "illustration"
+    },
+    "flashcard_icon": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/598c6e29-a684-4205-9e76-70bfffacc932/images/56321c84830cdd6a726c6a0e62394974926b7d851362c7cdda7aa48ca3d865a9.png",
+      "description": "Neo-brutalist flashcard icon for quick actions",
+      "category": "icon"
+    },
+    "audio_icon": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/598c6e29-a684-4205-9e76-70bfffacc932/images/b10bd25ca5506870633374e7ad16ce24b398f889c66272d20f0bd8688e1c9082.png",
+      "description": "3D microphone icon for record audio quick action",
+      "category": "icon"
+    },
+    "student_studying": {
+      "url": "https://images.pexels.com/photos/6671714/pexels-photo-6671714.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Student studying in a cozy room. Good for an empty state or profile header.",
+      "category": "photo"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Use React Native Expo for development.",
+    "Implement the 'Neo-Brutalist' design trend by combining soft pastel backgrounds with thick (2px) dark borders (#0F172A) and hard drop shadows (4px 4px 0px).",
+    "In React Native, simulate hard shadows using a wrapper view with a background color shifted bottom-right, rather than relying solely on the 'elevation' prop, which produces soft shadows.",
+    "Use 'Fredoka' (or 'Nunito') for all Headings to give it a playful Gen-Z vibe.",
+    "Use 'Inter' for body typography.",
+    "For the Swipeable Flashcard study session, utilize Reanimated and React Native Gesture Handler to build a smooth Tinder-style card swipe (Right = Known, Left = Review).",
+    "All interactive elements MUST have a `testID` attribute mapped to `data-testid` conventions.",
+    "Use the provided media_assets exactly where described."
+  ]
+}
