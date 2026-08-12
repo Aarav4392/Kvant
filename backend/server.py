@@ -29,10 +29,29 @@ DB_NAME = os.environ["DB_NAME"]
 EMERGENT_LLM_KEY = os.environ["EMERGENT_LLM_KEY"]
 JWT_SECRET = os.environ["JWT_SECRET"]
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 FREE_AI_MESSAGE_LIMIT = int(os.environ.get("FREE_AI_MESSAGE_LIMIT", "20"))
+OAUTH_SESSION_URL = os.environ.get(
+    "OAUTH_SESSION_URL",
+    "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+)
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+# Mock billing hands out Pro for free, so it is opt-in and never implicit.
+ENABLE_MOCK_BILLING = _env_flag("ENABLE_MOCK_BILLING")
 
 if STRIPE_SECRET_KEY:
     stripe.api_key = STRIPE_SECRET_KEY
+
+if ENABLE_MOCK_BILLING:
+    logging.getLogger("kvant").warning(
+        "ENABLE_MOCK_BILLING is on: any signed-in user can activate Pro without paying. "
+        "This must be off in production."
+    )
 
 client = AsyncIOMotorClient(MONGO_URL)
 db = client[DB_NAME]
@@ -245,10 +264,10 @@ async def login(req: LoginReq):
 
 @api.post("/auth/google", response_model=AuthResp)
 async def google_auth(req: GoogleSessionReq):
-    # Exchange session_id with Emergent for session data
+    # Exchange session_id for profile data with the configured OAuth backend.
     async with httpx.AsyncClient(timeout=15.0) as http:
         r = await http.get(
-            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+            OAUTH_SESSION_URL,
             headers={"X-Session-ID": req.session_id},
         )
     if r.status_code != 200:
@@ -895,13 +914,16 @@ class CheckoutReq(BaseModel):
 
 @api.post("/billing/checkout")
 async def create_checkout(req: CheckoutReq, user: dict = Depends(current_user)):
-    """Create a Stripe Checkout Session for subscription. If running with the
-    Emergent placeholder test key, fall back to a mock success URL that
-    activates Pro immediately so the full UX is testable end-to-end."""
-    plan_info = PRICE_MAP[req.plan]
-    is_mock = (not STRIPE_SECRET_KEY) or STRIPE_SECRET_KEY.startswith("sk_test_emergent")
+    """Create a Stripe Checkout Session for subscription.
 
-    if is_mock:
+    With ENABLE_MOCK_BILLING set, returns a self-resolving URL that activates
+    Pro immediately so the paywall UX is testable end-to-end. That flag is
+    opt-in: a deployment missing its Stripe key fails closed rather than
+    silently giving every user a free subscription.
+    """
+    plan_info = PRICE_MAP[req.plan]
+
+    if ENABLE_MOCK_BILLING:
         # Dev/preview path: hand back a self-resolving URL that flips Pro on this user.
         token = uuid.uuid4().hex
         await db.mock_checkout.insert_one(
@@ -918,6 +940,10 @@ async def create_checkout(req: CheckoutReq, user: dict = Depends(current_user)):
             "plan": req.plan,
             "amount_cents": plan_info["amount_cents"],
         }
+
+    if not STRIPE_SECRET_KEY:
+        logger.error("checkout requested but STRIPE_SECRET_KEY is not configured")
+        raise HTTPException(status_code=503, detail="Payments are not available right now.")
 
     price_id = os.environ.get(plan_info["stripe_price_env"], "")
     if not price_id:
@@ -944,6 +970,8 @@ async def create_checkout(req: CheckoutReq, user: dict = Depends(current_user)):
 @api.get("/billing/mock-complete")
 async def mock_complete(token: str):
     """Self-serve mock success endpoint for dev. Activates Pro on the user."""
+    if not ENABLE_MOCK_BILLING:
+        raise HTTPException(status_code=404, detail="Not found")
     rec = await db.mock_checkout.find_one({"token": token}, {"_id": 0})
     if not rec:
         raise HTTPException(status_code=404, detail="Invalid token")
@@ -981,14 +1009,19 @@ async def stripe_webhook(request: Request):
     """Stripe webhook handler. Updates user subscription state on events."""
     payload = await request.body()
     sig = request.headers.get("stripe-signature", "")
-    webhook_secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+
+    # Every event here grants or revokes a paid subscription, so an unsigned
+    # payload is never trusted: without a configured secret the endpoint is
+    # closed rather than accepting whatever was posted to it.
+    if not STRIPE_WEBHOOK_SECRET:
+        logger.error("webhook received but STRIPE_WEBHOOK_SECRET is not configured; rejecting")
+        raise HTTPException(status_code=503, detail="Webhook not configured")
+
     try:
-        if webhook_secret:
-            event = stripe.Webhook.construct_event(payload, sig, webhook_secret)
-        else:
-            event = json.loads(payload.decode())
+        event = stripe.Webhook.construct_event(payload, sig, STRIPE_WEBHOOK_SECRET)
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Invalid webhook: {e}")
+        logger.warning("rejected webhook with invalid signature: %s", e)
+        raise HTTPException(status_code=400, detail="Invalid signature")
 
     etype = event.get("type")
     obj = event.get("data", {}).get("object", {})
@@ -1091,10 +1124,21 @@ async def on_shutdown():
 
 app.include_router(api)
 
+# Origins come from the environment so production can be locked to its own
+# domains. The wildcard fallback is paired with allow_credentials=False —
+# browsers reject "*" plus credentials, and the app authenticates with a
+# Bearer token rather than cookies, so nothing needs credentialed CORS.
+_cors_origins = [o.strip() for o in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",") if o.strip()]
+
+if _cors_origins:
+    logger.info("CORS restricted to: %s", ", ".join(_cors_origins))
+else:
+    logger.warning("CORS_ALLOW_ORIGINS is unset — allowing any origin. Set it in production.")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=["*"],
+    allow_credentials=bool(_cors_origins),
+    allow_origins=_cors_origins or ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )

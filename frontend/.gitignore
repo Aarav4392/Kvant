@@ -37,3 +37,11 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
+
+# Secrets — commit .env.example only
+.env
+.env.*
+!.env.example
+
+# Metro bundler cache (machine-specific build artifact)
+.metro-cache/

@@ -94,7 +94,8 @@ export default function Login() {
       console.log("Mobile redirect URL:", redirectUrl);
     }
 
-    const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+    const oauthBase = process.env.EXPO_PUBLIC_OAUTH_URL || "https://auth.emergentagent.com/";
+    const authUrl = `${oauthBase}?redirect=${encodeURIComponent(redirectUrl)}`;
     console.log("Auth URL:", authUrl);
 
     if (Platform.OS === "web") {

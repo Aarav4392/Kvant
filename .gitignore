@@ -83,3 +83,8 @@ android-sdk/
 credentials.json
 *.key
 .credentials
+
+# Secrets — never commit real values; ship .env.example instead
+.env
+.env.*
+!.env.example
