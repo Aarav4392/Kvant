@@ -3,13 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Alert,
   ScrollView,
   ActivityIndicator,
   Platform,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -23,7 +22,10 @@ import * as DocumentPicker from "expo-document-picker";
 import { api } from "@/src/lib/api";
 import { NeoCard } from "@/src/components/NeoCard";
 import { NeoButton } from "@/src/components/NeoButton";
-import { colors } from "@/src/theme";
+import { AppHeader } from "@/src/components/AppHeader";
+import { Screen, AutoGrid, useContentStyle } from "@/src/components/Layout";
+import { useResponsive } from "@/src/hooks/use-responsive";
+import { colors, layout, pointer } from "@/src/theme";
 
 const MIN_DURATION_SEC = 2;
 
@@ -35,6 +37,7 @@ function fmt(sec: number) {
 
 export default function RecordAudio() {
   const router = useRouter();
+  const { select } = useResponsive();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -42,6 +45,11 @@ export default function RecordAudio() {
   const [result, setResult] = useState<any>(null);
   const startedAtRef = useRef<number | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Results turn the page into a study guide, so give them the wider column.
+  const maxWidth = result ? layout.wide : layout.reading;
+  const contentStyle = useContentStyle(maxWidth, { top: 12, bottom: 60 });
+  const recSize = select({ xs: 150, md: 176 });
 
   useEffect(() => {
     return () => {
@@ -135,32 +143,43 @@ export default function RecordAudio() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} testID="record-back">
-          <Ionicons name="chevron-back" size={28} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Record Audio</Text>
-        <View style={{ width: 28 }} />
-      </View>
+    <Screen>
+      <AppHeader
+        title="Record Audio"
+        onBack={() => router.back()}
+        maxWidth={maxWidth}
+        backTestID="record-back"
+      />
 
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
-        <Text style={{ color: colors.textSecondary, marginBottom: 20 }}>
+      <ScrollView contentContainerStyle={contentStyle}>
+        <Text style={styles.intro}>
           Record a lecture or paste an audio file. We&apos;ll transcribe (Whisper-1) and turn it into a study guide + flashcards.
         </Text>
 
         <View style={{ alignItems: "center", paddingVertical: 24 }}>
-          <TouchableOpacity
+          <Pressable
             onPress={recording ? stopAndProcess : startRec}
             disabled={uploading}
-            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={recording ? "Stop recording" : "Start recording"}
+            style={[{ opacity: uploading ? 0.6 : 1 }, pointer]}
             testID={recording ? "stop-record-button" : "start-record-button"}
           >
-            <View style={[styles.recBtnShadow]} />
-            <View style={[styles.recBtn, { backgroundColor: recording ? colors.coral : colors.primary }]}>
-              <Ionicons name={recording ? "stop" : "mic"} size={56} color={colors.textPrimary} />
+            <View style={[styles.recBtnShadow, { width: recSize, height: recSize, borderRadius: recSize / 2 }]} />
+            <View
+              style={[
+                styles.recBtn,
+                {
+                  width: recSize,
+                  height: recSize,
+                  borderRadius: recSize / 2,
+                  backgroundColor: recording ? colors.coral : colors.primary,
+                },
+              ]}
+            >
+              <Ionicons name={recording ? "stop" : "mic"} size={Math.round(recSize * 0.35)} color={colors.textPrimary} />
             </View>
-          </TouchableOpacity>
+          </Pressable>
           <Text style={styles.timer} testID="record-timer">
             {recording ? fmt(elapsed) : uploading ? "Processing…" : "00:00"}
           </Text>
@@ -221,8 +240,18 @@ export default function RecordAudio() {
               </View>
             ))}
             <View style={{ height: 14 }} />
-            <Text style={styles.section}>Flashcards: {(result.flashcards || []).length}</Text>
-            <View style={{ height: 8 }} />
+            <Text style={styles.section}>Flashcards ({(result.flashcards || []).length})</Text>
+            <AutoGrid min={260} gap={12}>
+              {(result.flashcards || []).map((c: { front: string; back: string }, i: number) => (
+                <NeoCard key={i}>
+                  <View style={{ padding: 14 }}>
+                    <Text style={{ fontWeight: "800", color: colors.textPrimary }}>{c.front}</Text>
+                    <Text style={{ color: colors.textSecondary, marginTop: 6 }}>{c.back}</Text>
+                  </View>
+                </NeoCard>
+              ))}
+            </AutoGrid>
+            <View style={{ height: 18 }} />
             <NeoButton
               title="Open Generated Deck"
               onPress={() => router.replace(`/deck/${result.deck_id}`)}
@@ -231,18 +260,13 @@ export default function RecordAudio() {
           </View>
         ) : null}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8 },
-  title: { fontSize: 20, fontWeight: "900", color: colors.textPrimary },
+  intro: { color: colors.textSecondary, marginBottom: 20, lineHeight: 21, maxWidth: 620 },
   recBtn: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
     borderWidth: 3,
     borderColor: colors.border,
     alignItems: "center",
@@ -252,9 +276,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 6,
     left: 6,
-    width: 160,
-    height: 160,
-    borderRadius: 80,
     backgroundColor: colors.border,
   },
   timer: { marginTop: 18, fontSize: 28, fontWeight: "900", color: colors.textPrimary, letterSpacing: 1, fontVariant: ["tabular-nums"] },

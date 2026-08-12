@@ -4,21 +4,24 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
   Platform,
   Alert,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 
 import { api, BillingStatus } from "@/src/lib/api";
-import { NeoCard } from "@/src/components/NeoCard";
+import { NeoCard, NeoTouchable } from "@/src/components/NeoCard";
 import { NeoButton } from "@/src/components/NeoButton";
+import { AppHeader } from "@/src/components/AppHeader";
+import { Screen, AutoGrid, useContentStyle } from "@/src/components/Layout";
+import { useResponsive } from "@/src/hooks/use-responsive";
 import { confirmAction } from "@/src/lib/confirm";
 import { colors } from "@/src/theme";
+
+const ACE_MAX_WIDTH = 940;
 
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL || "";
 
@@ -33,6 +36,8 @@ const FEATURES = [
 
 export default function AcePlus() {
   const router = useRouter();
+  const { isWide, select } = useResponsive();
+  const contentStyle = useContentStyle(ACE_MAX_WIDTH, { top: 8 });
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [selected, setSelected] = useState<"monthly" | "yearly">("yearly");
   const [loading, setLoading] = useState(false);
@@ -112,19 +117,18 @@ export default function AcePlus() {
   const isPro = !!status?.is_pro;
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} testID="aceplus-back">
-          <Ionicons name="chevron-back" size={28} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Kvant+</Text>
-        <View style={{ width: 28 }} />
-      </View>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+    <Screen>
+      <AppHeader
+        title="Kvant+"
+        onBack={() => router.back()}
+        maxWidth={ACE_MAX_WIDTH}
+        backTestID="aceplus-back"
+      />
+      <ScrollView contentContainerStyle={contentStyle}>
         <NeoCard bg={colors.primary}>
-          <View style={{ padding: 22, alignItems: "center" }}>
+          <View style={{ padding: select({ xs: 22, md: 32 }), alignItems: "center" }}>
             <Text style={{ fontSize: 36 }}>✨</Text>
-            <Text style={styles.bigTitle}>Kvant+</Text>
+            <Text style={[styles.bigTitle, { fontSize: select({ xs: 40, md: 52 }) }]}>Kvant+</Text>
             <Text style={styles.tagline}>Study smarter. Unlimited AI. No limits.</Text>
             {isPro ? (
               <View style={styles.activeBadge}>
@@ -137,9 +141,10 @@ export default function AcePlus() {
 
         <View style={{ height: 24 }} />
         <Text style={styles.section}>What you get</Text>
-        {FEATURES.map((f) => (
-          <View key={f.title} style={{ marginBottom: 10 }}>
-            <NeoCard>
+        {/* Single column on phones, two across once there's room. */}
+        <AutoGrid min={280} gap={10}>
+          {FEATURES.map((f) => (
+            <NeoCard key={f.title}>
               <View style={{ padding: 14, flexDirection: "row", alignItems: "center" }}>
                 <View style={styles.featIcon}>
                   <Ionicons name={f.icon as any} size={20} color={colors.textPrimary} />
@@ -150,30 +155,34 @@ export default function AcePlus() {
                 </View>
               </View>
             </NeoCard>
-          </View>
-        ))}
+          ))}
+        </AutoGrid>
 
         {!isPro ? (
           <>
             <View style={{ height: 24 }} />
             <Text style={styles.section}>Choose your plan</Text>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSelected("yearly")}
-              testID="select-yearly"
-            >
-              <NeoCard bg={selected === "yearly" ? colors.secondary : colors.surface}>
-                <View style={{ padding: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                  <View>
-                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+            {/* Plans sit side by side on desktop so they can be compared. */}
+            <AutoGrid min={300} gap={12}>
+              <NeoTouchable
+                bg={selected === "yearly" ? colors.secondary : colors.surface}
+                onPress={() => setSelected("yearly")}
+                accessibilityLabel="Yearly plan"
+                testID="select-yearly"
+              >
+                <View style={styles.planRow}>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
                       <Text style={styles.planTitle}>Yearly</Text>
                       <View style={styles.savePill}>
                         <Text style={{ fontWeight: "900", fontSize: 11, color: colors.textPrimary }}>SAVE 33%</Text>
                       </View>
                     </View>
-                    <Text style={styles.planPrice}>${(yearly / 100).toFixed(2)} <Text style={styles.planPer}>/ year</Text></Text>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                      Just ${((yearly / 100) / 12).toFixed(2)}/month — billed annually
+                    <Text style={styles.planPrice}>
+                      ${(yearly / 100).toFixed(2)} <Text style={styles.planPer}>/ year</Text>
+                    </Text>
+                    <Text style={styles.planNote}>
+                      Just ${(yearly / 100 / 12).toFixed(2)}/month — billed annually
                     </Text>
                   </View>
                   <Ionicons
@@ -182,21 +191,21 @@ export default function AcePlus() {
                     color={colors.textPrimary}
                   />
                 </View>
-              </NeoCard>
-            </TouchableOpacity>
+              </NeoTouchable>
 
-            <View style={{ height: 12 }} />
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSelected("monthly")}
-              testID="select-monthly"
-            >
-              <NeoCard bg={selected === "monthly" ? colors.secondary : colors.surface}>
-                <View style={{ padding: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                  <View>
+              <NeoTouchable
+                bg={selected === "monthly" ? colors.secondary : colors.surface}
+                onPress={() => setSelected("monthly")}
+                accessibilityLabel="Monthly plan"
+                testID="select-monthly"
+              >
+                <View style={styles.planRow}>
+                  <View style={{ flex: 1 }}>
                     <Text style={styles.planTitle}>Monthly</Text>
-                    <Text style={styles.planPrice}>${(monthly / 100).toFixed(2)} <Text style={styles.planPer}>/ month</Text></Text>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>Cancel anytime</Text>
+                    <Text style={styles.planPrice}>
+                      ${(monthly / 100).toFixed(2)} <Text style={styles.planPer}>/ month</Text>
+                    </Text>
+                    <Text style={styles.planNote}>Cancel anytime</Text>
                   </View>
                   <Ionicons
                     name={selected === "monthly" ? "radio-button-on" : "radio-button-off"}
@@ -204,8 +213,8 @@ export default function AcePlus() {
                     color={colors.textPrimary}
                   />
                 </View>
-              </NeoCard>
-            </TouchableOpacity>
+              </NeoTouchable>
+            </AutoGrid>
 
             <View style={{ height: 22 }} />
             <NeoButton
@@ -213,6 +222,7 @@ export default function AcePlus() {
               onPress={handleUpgrade}
               loading={loading}
               icon={<Ionicons name="sparkles" size={16} color={colors.textPrimary} />}
+              style={isWide ? styles.subscribeWide : undefined}
               testID="aceplus-subscribe"
             />
             <Text style={styles.fine}>
@@ -236,6 +246,7 @@ export default function AcePlus() {
               title="Manage / Cancel"
               onPress={handleCancel}
               bg={colors.coral}
+              style={isWide ? styles.subscribeWide : undefined}
               testID="aceplus-cancel"
             />
           </>
@@ -249,22 +260,29 @@ export default function AcePlus() {
           </View>
         </View>
       ) : null}
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8 },
-  headerTitle: { fontSize: 20, fontWeight: "900", color: colors.textPrimary },
-  bigTitle: { fontSize: 44, fontWeight: "900", color: colors.textPrimary, letterSpacing: -1, marginTop: 4 },
+  bigTitle: { fontWeight: "900", color: colors.textPrimary, letterSpacing: -1, marginTop: 4 },
   tagline: { color: colors.textPrimary, fontWeight: "700", marginTop: 4, textAlign: "center" },
   activeBadge: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 2, borderColor: colors.border, marginTop: 12 },
   section: { fontSize: 18, fontWeight: "900", color: colors.textPrimary, marginBottom: 12, letterSpacing: -0.3 },
   featIcon: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.muted, borderWidth: 2, borderColor: colors.border, alignItems: "center", justifyContent: "center", marginRight: 12 },
+  planRow: {
+    padding: 16,
+    minHeight: 116,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
   planTitle: { fontSize: 18, fontWeight: "900", color: colors.textPrimary },
   planPrice: { fontSize: 22, fontWeight: "900", color: colors.textPrimary, marginTop: 4 },
   planPer: { fontSize: 14, fontWeight: "700", color: colors.textSecondary },
+  planNote: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
+  subscribeWide: { alignSelf: "center", minWidth: 340 },
   savePill: { marginLeft: 8, backgroundColor: colors.coral, borderWidth: 2, borderColor: colors.border, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   fine: { color: colors.textSecondary, fontSize: 12, marginTop: 12, textAlign: "center" },
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.3)", alignItems: "center", justifyContent: "center" },

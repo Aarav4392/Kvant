@@ -1,12 +1,14 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, Alert, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View, Text, StyleSheet, Alert, ScrollView, KeyboardAvoidingView, Platform, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+
 import { api } from "@/src/lib/api";
 import { NeoInput } from "@/src/components/NeoInput";
 import { NeoButton } from "@/src/components/NeoButton";
-import { colors } from "@/src/theme";
+import { AppHeader } from "@/src/components/AppHeader";
+import { Screen, useContentStyle } from "@/src/components/Layout";
+import { colors, layout, pointer } from "@/src/theme";
 
 const SWATCHES = ["#FFD35A", "#A8E6CF", "#D1C4E9", "#FF8A65", "#FFFFFF"];
 
@@ -16,6 +18,7 @@ export default function CreateDeck() {
   const [subject, setSubject] = useState("");
   const [color, setColor] = useState(SWATCHES[0]);
   const [loading, setLoading] = useState(false);
+  const contentStyle = useContentStyle(layout.form, { top: 12 });
 
   const submit = async () => {
     if (!title.trim()) {
@@ -34,48 +37,79 @@ export default function CreateDeck() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <Screen>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} testID="create-deck-back">
-            <Ionicons name="chevron-back" size={28} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <Text style={styles.title}>New Deck</Text>
-          <View style={{ width: 28 }} />
-        </View>
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <NeoInput label="Title" value={title} onChangeText={setTitle} placeholder="Biology 101" testID="deck-title-input" />
+        <AppHeader
+          title="New Deck"
+          onBack={() => router.back()}
+          maxWidth={layout.form}
+          backTestID="create-deck-back"
+        />
+        <ScrollView contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
+          <NeoInput
+            label="Title"
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Biology 101"
+            returnKeyType="next"
+            testID="deck-title-input"
+          />
           <View style={{ height: 12 }} />
-          <NeoInput label="Subject (optional)" value={subject} onChangeText={setSubject} placeholder="Science" testID="deck-subject-input" />
+          <NeoInput
+            label="Subject (optional)"
+            value={subject}
+            onChangeText={setSubject}
+            placeholder="Science"
+            returnKeyType="done"
+            onSubmitEditing={submit}
+            testID="deck-subject-input"
+          />
           <View style={{ height: 16 }} />
-          <Text style={{ fontWeight: "800", color: colors.textPrimary, marginBottom: 8 }}>Color</Text>
-          <View style={{ flexDirection: "row", gap: 10 }}>
+          <Text style={styles.label}>Color</Text>
+          <View style={styles.swatches}>
             {SWATCHES.map((c) => (
-              <TouchableOpacity
+              <Pressable
                 key={c}
                 onPress={() => setColor(c)}
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 10,
-                  backgroundColor: c,
-                  borderWidth: color === c ? 3 : 2,
-                  borderColor: colors.border,
-                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Deck colour ${c}`}
+                accessibilityState={{ selected: color === c }}
+                style={[
+                  styles.swatch,
+                  { backgroundColor: c, borderWidth: color === c ? 4 : 2 },
+                  pointer,
+                ]}
                 testID={`color-${c}`}
-              />
+              >
+                {color === c ? (
+                  <Ionicons name="checkmark" size={20} color={colors.textPrimary} />
+                ) : null}
+              </Pressable>
             ))}
           </View>
           <View style={{ height: 26 }} />
-          <NeoButton title="Create Deck" onPress={submit} loading={loading} testID="create-deck-submit" />
+          <NeoButton
+            title="Create Deck"
+            onPress={submit}
+            loading={loading}
+            disabled={!title.trim()}
+            testID="create-deck-submit"
+          />
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8 },
-  title: { fontSize: 20, fontWeight: "900", color: colors.textPrimary },
+  label: { fontWeight: "800", color: colors.textPrimary, marginBottom: 8 },
+  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  swatch: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

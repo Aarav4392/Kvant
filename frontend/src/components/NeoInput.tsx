@@ -1,22 +1,43 @@
-import React from "react";
+import React, { useState } from "react";
 import { TextInput, StyleSheet, View, Text, TextInputProps } from "react-native";
-import { colors, radius } from "@/src/theme";
+import { colors, radius, layout, web } from "@/src/theme";
 
 type Props = TextInputProps & {
   label?: string;
+  /** Message shown under the field, e.g. a validation hint. */
+  hint?: string;
   testID?: string;
 };
 
-export function NeoInput({ label, style, testID, ...rest }: Props) {
+export function NeoInput({ label, hint, style, testID, onFocus, onBlur, ...rest }: Props) {
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={{ width: "100%" }}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TextInput
         testID={testID}
         placeholderTextColor={colors.textSecondary}
-        style={[styles.input, style]}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        style={[
+          styles.input,
+          rest.multiline && styles.multiline,
+          // Focus ring: the browser default outline clashes with the hard border.
+          focused && styles.focused,
+          focused ? web({ boxShadow: `0 0 0 3px ${colors.primary}` }) : null,
+          web({ outlineStyle: "none", transitionDuration: "120ms" }),
+          style,
+        ]}
         {...rest}
       />
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
 }
@@ -37,7 +58,23 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    minHeight: layout.touchTarget,
+    // 16px keeps iOS Safari from zooming the viewport on focus.
     fontSize: 16,
     color: colors.textPrimary,
+  },
+  multiline: {
+    minHeight: 120,
+    textAlignVertical: "top",
+    paddingTop: 12,
+  },
+  focused: {
+    borderColor: colors.textPrimary,
+    backgroundColor: colors.bg,
+  },
+  hint: {
+    marginTop: 6,
+    fontSize: 12,
+    color: colors.textSecondary,
   },
 });

@@ -1,14 +1,15 @@
 import React from "react";
 import {
-  TouchableOpacity,
+  Pressable,
   Text,
   StyleSheet,
   ViewStyle,
   StyleProp,
   ActivityIndicator,
   View,
+  Platform,
 } from "react-native";
-import { colors, radius } from "@/src/theme";
+import { colors, radius, layout, web } from "@/src/theme";
 
 type Props = {
   title: string;
@@ -35,51 +36,59 @@ export function NeoButton({
   testID,
   icon,
 }: Props) {
+  const inactive = disabled || loading;
+
   return (
-    <TouchableOpacity
+    <Pressable
       testID={testID}
-      activeOpacity={0.85}
       onPress={onPress}
-      disabled={disabled || loading}
-      style={[
-        {
-          backgroundColor: bg,
-          borderWidth: 2,
-          borderColor: colors.border,
-          borderRadius: radius.md,
-          paddingVertical: small ? 10 : 14,
-          paddingHorizontal: small ? 16 : 22,
-          alignItems: "center",
-          justifyContent: "center",
-          flexDirection: "row",
-          opacity: disabled ? 0.6 : 1,
-          // Simple shadow using border offset simulation
-          shadowColor: colors.border,
-          shadowOffset: { width: 3, height: 3 },
-          shadowOpacity: 1,
-          shadowRadius: 0,
-          // Android shadow
-          elevation: 4,
-        },
-        style,
-      ]}
+      disabled={inactive}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
+      style={({ pressed, ...state }) => {
+        const hovered = Platform.OS === "web" && (state as { hovered?: boolean }).hovered;
+        return [
+          {
+            backgroundColor: bg,
+            borderWidth: 2,
+            borderColor: colors.border,
+            borderRadius: radius.md,
+            paddingVertical: small ? 10 : 14,
+            paddingHorizontal: small ? 16 : 22,
+            minHeight: small ? 40 : layout.touchTarget,
+            alignItems: "center",
+            justifyContent: "center",
+            flexDirection: "row",
+            opacity: disabled ? 0.6 : pressed ? 0.85 : 1,
+            // Hard shadow, nudged on interaction so the button feels physical.
+            shadowColor: colors.border,
+            shadowOffset: pressed ? { width: 1, height: 1 } : { width: 3, height: 3 },
+            shadowOpacity: 1,
+            shadowRadius: 0,
+            elevation: pressed ? 2 : 4,
+            transform: [{ translateY: pressed ? 2 : hovered && !inactive ? -2 : 0 }],
+          },
+          web({
+            cursor: inactive ? "not-allowed" : "pointer",
+            transitionDuration: "120ms",
+            userSelect: "none",
+          }),
+          style,
+        ];
+      }}
     >
       {loading ? (
         <ActivityIndicator color={textColor} />
       ) : (
         <>
           {icon ? <View style={{ marginRight: 8 }}>{icon}</View> : null}
-          <Text
-            style={[
-              styles.txt,
-              { color: textColor, fontSize: small ? 14 : 16 },
-            ]}
-          >
+          <Text style={[styles.txt, { color: textColor, fontSize: small ? 14 : 16 }]} numberOfLines={1}>
             {title}
           </Text>
         </>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -88,5 +97,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.5,
     textTransform: "uppercase",
+    textAlign: "center",
   },
 });

@@ -1,9 +1,9 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { NeoCard } from "@/src/components/NeoCard";
-import { colors } from "@/src/theme";
+import { NeoTouchable } from "@/src/components/NeoCard";
+import { colors, pointer } from "@/src/theme";
 
 type Props = {
   variant?: "default" | "compact" | "urgent";
@@ -18,28 +18,36 @@ export function AcePlusBanner({ variant = "default", used, limit, testID }: Prop
 
   if (variant === "urgent") {
     return (
-      <TouchableOpacity onPress={open} activeOpacity={0.85} style={{ marginBottom: 12 }} testID={testID || "ace-banner-urgent"}>
-        <NeoCard bg={colors.coral}>
-          <View style={{ padding: 14, flexDirection: "row", alignItems: "center" }}>
-            <Text style={{ fontSize: 22, marginRight: 10 }}>⚡</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: "900", color: colors.textPrimary }}>
-                You hit your AI limit ({used}/{limit})
-              </Text>
-              <Text style={{ color: colors.textPrimary, fontSize: 12, marginTop: 2 }}>
-                Upgrade to Kvant+ for unlimited AI tutor →
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={22} color={colors.textPrimary} />
+      <NeoTouchable
+        bg={colors.coral}
+        onPress={open}
+        accessibilityLabel="You hit your AI limit. Upgrade to Kvant Plus"
+        style={{ marginBottom: 12 }}
+        testID={testID || "ace-banner-urgent"}
+      >
+        <View style={styles.row}>
+          <Text style={styles.emoji}>⚡</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>
+              You hit your AI limit ({used}/{limit})
+            </Text>
+            <Text style={styles.subtitle}>Upgrade to Kvant+ for unlimited AI tutor →</Text>
           </View>
-        </NeoCard>
-      </TouchableOpacity>
+          <Ionicons name="chevron-forward" size={22} color={colors.textPrimary} />
+        </View>
+      </NeoTouchable>
     );
   }
 
   if (variant === "compact") {
     return (
-      <TouchableOpacity onPress={open} activeOpacity={0.85} style={styles.compactWrap} testID={testID || "ace-banner-compact"}>
+      <Pressable
+        onPress={open}
+        style={[styles.compactWrap, pointer]}
+        accessibilityRole="button"
+        accessibilityLabel="Try Kvant Plus for unlimited AI"
+        testID={testID || "ace-banner-compact"}
+      >
         <View style={styles.compactInner}>
           <Text style={{ fontSize: 14, marginRight: 6 }}>✨</Text>
           <Text style={{ fontWeight: "900", color: colors.textPrimary, fontSize: 12 }}>
@@ -47,32 +55,38 @@ export function AcePlusBanner({ variant = "default", used, limit, testID }: Prop
           </Text>
           <Ionicons name="chevron-forward" size={14} color={colors.textPrimary} style={{ marginLeft: 4 }} />
         </View>
-      </TouchableOpacity>
+      </Pressable>
     );
   }
 
   return (
-    <TouchableOpacity onPress={open} activeOpacity={0.85} style={{ marginBottom: 14 }} testID={testID || "ace-banner"}>
-      <NeoCard bg={colors.accent}>
-        <View style={{ padding: 14, flexDirection: "row", alignItems: "center" }}>
-          <Text style={{ fontSize: 24, marginRight: 10 }}>✨</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: "900", color: colors.textPrimary }}>Upgrade to Kvant+</Text>
-            <Text style={{ color: colors.textPrimary, fontSize: 12, marginTop: 2 }}>
-              Unlimited AI · longer recordings · from $4.99/mo
-            </Text>
-          </View>
-          <View style={styles.cta}>
-            <Text style={{ fontWeight: "900", color: colors.textPrimary, fontSize: 12 }}>Try Pro</Text>
-          </View>
+    <NeoTouchable
+      bg={colors.accent}
+      onPress={open}
+      accessibilityLabel="Upgrade to Kvant Plus"
+      style={{ marginBottom: 14 }}
+      testID={testID || "ace-banner"}
+    >
+      <View style={styles.row}>
+        <Text style={styles.emoji}>✨</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Upgrade to Kvant+</Text>
+          <Text style={styles.subtitle}>Unlimited AI · longer recordings · from $4.99/mo</Text>
         </View>
-      </NeoCard>
-    </TouchableOpacity>
+        <View style={styles.cta}>
+          <Text style={{ fontWeight: "900", color: colors.textPrimary, fontSize: 12 }}>Try Pro</Text>
+        </View>
+      </View>
+    </NeoTouchable>
   );
 }
 
 const styles = StyleSheet.create({
-  compactWrap: { alignSelf: "flex-start", marginBottom: 8 },
+  row: { padding: 14, minHeight: 64, flexDirection: "row", alignItems: "center", gap: 10 },
+  emoji: { fontSize: 24 },
+  title: { fontWeight: "900", color: colors.textPrimary },
+  subtitle: { color: colors.textPrimary, fontSize: 12, marginTop: 2 },
+  compactWrap: { alignSelf: "flex-start", marginBottom: 8, minHeight: 32, justifyContent: "center" },
   compactInner: {
     flexDirection: "row",
     alignItems: "center",
@@ -81,7 +95,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: 999,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   cta: {
     backgroundColor: colors.surface,
@@ -89,6 +103,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 10,
     paddingVertical: 6,
+    minHeight: 34,
+    justifyContent: "center",
     borderRadius: 10,
   },
 });

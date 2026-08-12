@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -7,48 +7,26 @@ import {
   Platform,
   ScrollView,
   Alert,
-  TouchableOpacity,
+  Pressable,
   Image,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { Ionicons } from "@expo/vector-icons";
-import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 
 import { NeoButton } from "@/src/components/NeoButton";
 import { NeoInput } from "@/src/components/NeoInput";
+import { JackieBird } from "@/src/components/JackieBird";
+import { Screen } from "@/src/components/Layout";
 import { useAuth } from "@/src/contexts/AuthContext";
-import { colors } from "@/src/theme";
-
-// Simple RED bird mascot (Jackie) - Twitter-style, facing right
-const JackieBird = ({ size = 140 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 100 100">
-    {/* Main body - simple oval facing right */}
-    <Ellipse cx="45" cy="50" rx="28" ry="24" fill="#E53935" />
-    {/* Head - overlapping circle */}
-    <Circle cx="60" cy="38" r="20" fill="#E53935" />
-    {/* Wing */}
-    <Ellipse cx="35" cy="52" rx="15" ry="10" fill="#C62828" />
-    {/* Tail feathers - pointing left */}
-    <Path d="M18 45 L5 35 L8 48 Z" fill="#C62828" />
-    <Path d="M18 50 L3 50 L8 55 Z" fill="#E53935" />
-    <Path d="M18 55 L5 65 L10 55 Z" fill="#C62828" />
-    {/* Beak - pointing right */}
-    <Path d="M78 38 L92 42 L78 46 Z" fill="#FFB300" />
-    {/* Eye - simple dot */}
-    <Circle cx="70" cy="35" r="4" fill="#1A1A2E" />
-    {/* Eye shine */}
-    <Circle cx="71" cy="34" r="1.5" fill="white" />
-    {/* Belly highlight */}
-    <Ellipse cx="48" cy="55" rx="12" ry="10" fill="#EF5350" />
-  </Svg>
-);
+import { useResponsive } from "@/src/hooks/use-responsive";
+import { colors, pointer } from "@/src/theme";
 
 export default function Login() {
   const router = useRouter();
   const { signIn, signInWithGoogle, user } = useAuth();
+  const { isWide, isShort, gutter, select } = useResponsive();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -104,7 +82,7 @@ export default function Login() {
   const handleGoogle = async () => {
     // Create proper redirect URL for each platform
     let redirectUrl: string;
-    
+
     if (Platform.OS === "web") {
       redirectUrl = window.location.origin + "/(auth)/login";
     } else {
@@ -115,7 +93,7 @@ export default function Login() {
       redirectUrl = Linking.createURL("auth-callback");
       console.log("Mobile redirect URL:", redirectUrl);
     }
-    
+
     const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
     console.log("Auth URL:", authUrl);
 
@@ -129,13 +107,13 @@ export default function Login() {
     try {
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
       console.log("Auth result:", JSON.stringify(result));
-      
+
       if (result.type === "success" && result.url) {
         // Parse session_id from the returned URL
         const url = result.url;
         console.log("Return URL:", url);
         let sessionId: string | null = null;
-        
+
         // Try different parsing methods for session_id
         // Could be in query params or hash fragment
         const urlParts = url.split(/[?#]/);
@@ -146,9 +124,9 @@ export default function Login() {
             break;
           }
         }
-        
+
         console.log("Parsed session ID:", sessionId);
-        
+
         if (sessionId) {
           await handleGoogleSession(sessionId);
           return;
@@ -173,86 +151,104 @@ export default function Login() {
     }
   };
 
+  // Desktop shows the mascot beside the form instead of stacking it on top.
+  const mascotSize = select({ xs: isShort ? 90 : 120, md: 150, lg: 180 });
+
+  const hero = (
+    <View style={[styles.hero, isWide && styles.heroWide]}>
+      <View style={styles.heroBackground}>
+        <Image
+          source={{
+            uri: "https://images.unsplash.com/photo-1637099536974-22c1d38eed51?crop=entropy&cs=srgb&fm=jpg&q=85",
+          }}
+          style={styles.backgroundPattern}
+          resizeMode="cover"
+        />
+        <View style={styles.heroOverlay} />
+      </View>
+      <JackieBird size={mascotSize} />
+      <Text style={[styles.brand, { fontSize: select({ xs: 38, md: 46, lg: 54 }) }]} testID="brand-title">
+        Kvant
+      </Text>
+      <Text style={[styles.tag, isWide && styles.tagWide]}>
+        Flashcards • AI Tutor Jackie • Audio → Study Guide
+      </Text>
+    </View>
+  );
+
+  const form = (
+    <View style={isWide ? styles.formWide : styles.form}>
+      <NeoInput
+        label="Email"
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        value={email}
+        onChangeText={setEmail}
+        placeholder="you@example.com"
+        testID="login-email-input"
+      />
+      <View style={{ height: 12 }} />
+      <NeoInput
+        label="Password"
+        secureTextEntry
+        autoComplete="password"
+        value={password}
+        onChangeText={setPassword}
+        placeholder="••••••••"
+        returnKeyType="go"
+        onSubmitEditing={handleEmailLogin}
+        testID="login-password-input"
+      />
+      <View style={{ height: 18 }} />
+      <NeoButton title="Sign In" onPress={handleEmailLogin} loading={loading} testID="login-submit-button" />
+      <View style={{ height: 14 }} />
+      <NeoButton
+        title="Continue with Google"
+        onPress={handleGoogle}
+        loading={googleLoading}
+        bg={colors.surface}
+        icon={<Ionicons name="logo-google" size={18} color={colors.textPrimary} />}
+        testID="login-google-button"
+      />
+      <View style={{ height: 18 }} />
+      <Pressable onPress={() => router.push("/(auth)/signup")} style={pointer} testID="goto-signup">
+        <Text style={styles.linkText}>
+          New here? <Text style={styles.linkBold}>Create an account</Text>
+        </Text>
+      </Pressable>
+    </View>
+  );
+
   return (
-    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-      >
+    <Screen edges={["top", "bottom"]}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
         <ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[styles.scroll, { padding: gutter }]}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.hero}>
-            <View style={styles.heroBackground}>
-              <Image
-                source={{
-                  uri: "https://images.unsplash.com/photo-1637099536974-22c1d38eed51?crop=entropy&cs=srgb&fm=jpg&q=85",
-                }}
-                style={styles.backgroundPattern}
-                resizeMode="cover"
-              />
-              <View style={styles.heroOverlay} />
-            </View>
-            <View style={styles.mascotContainer}>
-              <JackieBird size={140} />
-            </View>
-            <Text style={styles.brand} testID="brand-title">Kvant</Text>
-            <Text style={styles.tag}>Flashcards • AI Tutor Jackie • Audio → Study Guide</Text>
-          </View>
-
-          <View style={{ width: "100%", maxWidth: 420 }}>
-            <NeoInput
-              label="Email"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              testID="login-email-input"
-            />
-            <View style={{ height: 12 }} />
-            <NeoInput
-              label="Password"
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-              placeholder="••••••••"
-              testID="login-password-input"
-            />
-            <View style={{ height: 18 }} />
-            <NeoButton
-              title="Sign In"
-              onPress={handleEmailLogin}
-              loading={loading}
-              testID="login-submit-button"
-            />
-            <View style={{ height: 14 }} />
-            <NeoButton
-              title="Continue with Google"
-              onPress={handleGoogle}
-              loading={googleLoading}
-              bg={colors.surface}
-              icon={<Ionicons name="logo-google" size={18} color={colors.textPrimary} />}
-              testID="login-google-button"
-            />
-            <View style={{ height: 18 }} />
-            <TouchableOpacity onPress={() => router.push("/(auth)/signup")} testID="goto-signup">
-              <Text style={styles.linkText}>
-                New here? <Text style={styles.linkBold}>Create an account</Text>
-              </Text>
-            </TouchableOpacity>
+          <View style={[styles.layout, isWide && styles.layoutWide]}>
+            {hero}
+            {form}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  scroll: { padding: 24, alignItems: "center", justifyContent: "center", flexGrow: 1 },
+  scroll: { alignItems: "center", justifyContent: "center", flexGrow: 1 },
+  layout: { width: "100%", maxWidth: 460, alignItems: "center" },
+  layoutWide: {
+    maxWidth: 940,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 64,
+  },
   hero: { alignItems: "center", marginBottom: 28, position: "relative" },
+  heroWide: { flex: 1, marginBottom: 0, maxWidth: 420 },
   heroBackground: {
     position: "absolute",
     top: -50,
@@ -262,30 +258,23 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: "hidden",
   },
-  backgroundPattern: {
-    width: "100%",
-    height: "100%",
-    opacity: 0.15,
-  },
+  backgroundPattern: { width: "100%", height: "100%", opacity: 0.15 },
   heroOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: colors.bg,
     opacity: 0.3,
   },
-  mascotContainer: { marginBottom: 12, zIndex: 1 },
-  mascot: { width: 140, height: 140, marginBottom: 12, zIndex: 1 },
   brand: {
-    fontSize: 40,
     fontWeight: "900",
     color: colors.textPrimary,
     letterSpacing: -1,
-    zIndex: 1,
+    marginTop: 8,
   },
-  tag: { color: colors.textSecondary, marginTop: 4, fontWeight: "600", textAlign: "center", zIndex: 1 },
+  tag: { color: colors.textSecondary, marginTop: 4, fontWeight: "600", textAlign: "center" },
+  tagWide: { fontSize: 16 },
+  form: { width: "100%", maxWidth: 420 },
+  // In the two-column desktop layout the form is a flex child, not full width.
+  formWide: { flex: 1, maxWidth: 420 },
   linkText: { color: colors.textSecondary, textAlign: "center" },
   linkBold: { color: colors.textPrimary, fontWeight: "800" },
 });

@@ -1,16 +1,24 @@
-import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import React, { useEffect, useRef, useState } from "react";
+import { View, Text, StyleSheet, Pressable, Alert, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+
 import { api, Card } from "@/src/lib/api";
 import { NeoCard } from "@/src/components/NeoCard";
 import { NeoButton } from "@/src/components/NeoButton";
-import { colors } from "@/src/theme";
+import { IconButton } from "@/src/components/IconButton";
+import { Screen, Bounded } from "@/src/components/Layout";
+import { useResponsive } from "@/src/hooks/use-responsive";
+import { colors, pointer } from "@/src/theme";
+
+const STUDY_MAX_WIDTH = 760;
 
 export default function Study() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { isWide, isShort, select } = useResponsive();
   const [cards, setCards] = useState<Card[]>([]);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -43,64 +51,100 @@ export default function Study() {
     else setIdx(idx + 1);
   };
 
+  // Keyboard shortcuts make desktop review far quicker than clicking through.
+  const handlers = useRef({ next, flip: () => setFlipped((f) => !f), back: () => router.back(), done });
+  handlers.current = { next, flip: () => setFlipped((f) => !f), back: () => router.back(), done };
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (handlers.current.done) return;
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        handlers.current.flip();
+      } else if (e.key === "1") {
+        handlers.current.next(false);
+      } else if (e.key === "2") {
+        handlers.current.next(true);
+      } else if (e.key === "Escape") {
+        handlers.current.back();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (done) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={{ flex: 1, padding: 24, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: 32, fontWeight: "900", color: colors.textPrimary, letterSpacing: -0.5 }}>All done! 🎉</Text>
-          <Text style={{ color: colors.textSecondary, marginTop: 8 }}>
+      <Screen>
+        <View style={styles.centered}>
+          <Text style={styles.doneTitle}>All done! 🎉</Text>
+          <Text style={styles.doneSub}>
             {stats.known} known · {stats.review} to review
           </Text>
           <View style={{ height: 24 }} />
           <NeoButton title="Back to Deck" onPress={() => router.back()} testID="study-back-button" />
         </View>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   if (!current) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+      <Screen>
+        <View style={styles.centered}>
           <Text style={{ color: colors.textSecondary }}>Loading…</Text>
         </View>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   const progress = ((idx + 1) / cards.length) * 100;
+  const cardTextSize = select({ xs: 20, md: 24, lg: 26 });
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <View style={styles.topRow}>
-        <TouchableOpacity onPress={() => router.back()} testID="study-exit">
-          <Ionicons name="close" size={28} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={{ fontWeight: "800", color: colors.textPrimary }}>
+    <Screen>
+      <Bounded maxWidth={STUDY_MAX_WIDTH} style={styles.topRow}>
+        <IconButton name="close" size={26} label="Exit study session" onPress={() => router.back()} testID="study-exit" />
+        <Text style={styles.counter}>
           {idx + 1} / {cards.length}
         </Text>
-        <View style={{ width: 28 }} />
-      </View>
-      <View style={styles.progressOuter}>
-        <View style={[styles.progressInner, { width: `${progress}%` }]} />
-      </View>
+        <View style={{ width: 44 }} />
+      </Bounded>
 
-      <TouchableOpacity
-        style={{ flex: 1, padding: 24 }}
-        activeOpacity={0.9}
+      <Bounded maxWidth={STUDY_MAX_WIDTH}>
+        <View style={styles.progressOuter}>
+          <View style={[styles.progressInner, { width: `${progress}%` }]} />
+        </View>
+      </Bounded>
+
+      <Pressable
+        style={[styles.cardWrap, { paddingVertical: isShort ? 12 : 24, justifyContent: "center" }, pointer]}
         onPress={() => setFlipped((f) => !f)}
+        accessibilityRole="button"
+        accessibilityLabel={flipped ? "Show question" : "Show answer"}
         testID="study-card-tap"
       >
-        <NeoCard bg={flipped ? colors.secondary : colors.surface} style={{ flex: 1 }}>
-          <View style={{ flex: 1, padding: 24, alignItems: "center", justifyContent: "center" }}>
+        <NeoCard
+          bg={flipped ? colors.secondary : colors.surface}
+          // Capped on desktop: a full-height card is mostly empty space.
+          style={[styles.card, isWide && { maxHeight: 560 }]}
+          surfaceStyle={{ flex: 1 }}
+        >
+          <View style={styles.cardInner}>
             <Text style={styles.label}>{flipped ? "ANSWER" : "QUESTION"}</Text>
-            <Text style={styles.cardText}>{flipped ? current.back : current.front}</Text>
-            <Text style={{ marginTop: 18, color: colors.textSecondary, fontWeight: "700" }}>Tap to flip</Text>
+            <Text style={[styles.cardText, { fontSize: cardTextSize, lineHeight: cardTextSize * 1.4 }]}>
+              {flipped ? current.back : current.front}
+            </Text>
+            <Text style={styles.flipHint}>{isWide ? "Click or press Space to flip" : "Tap to flip"}</Text>
           </View>
         </NeoCard>
-      </TouchableOpacity>
+      </Pressable>
 
-      <View style={styles.bottomRow}>
+      <Bounded
+        maxWidth={STUDY_MAX_WIDTH}
+        style={[styles.bottomRow, { paddingBottom: Math.max(insets.bottom, 16) }]}
+      >
         <NeoButton
           title="Review"
           onPress={() => next(false)}
@@ -109,7 +153,6 @@ export default function Study() {
           icon={<Ionicons name="refresh" size={16} color={colors.textPrimary} />}
           testID="study-review-button"
         />
-        <View style={{ width: 12 }} />
         <NeoButton
           title="Known"
           onPress={() => next(true)}
@@ -118,17 +161,49 @@ export default function Study() {
           icon={<Ionicons name="checkmark" size={16} color={colors.textPrimary} />}
           testID="study-known-button"
         />
-      </View>
-    </SafeAreaView>
+      </Bounded>
+      {isWide ? <Text style={styles.shortcuts}>Space flip · 1 review · 2 known · Esc exit</Text> : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 12 },
-  progressOuter: { height: 8, marginHorizontal: 20, backgroundColor: colors.muted, borderWidth: 2, borderColor: colors.border, borderRadius: 999 },
-  progressInner: { height: "100%", backgroundColor: colors.primary, borderRadius: 999 },
+  centered: { flex: 1, padding: 24, alignItems: "center", justifyContent: "center" },
+  doneTitle: { fontSize: 32, fontWeight: "900", color: colors.textPrimary, letterSpacing: -0.5 },
+  doneSub: { color: colors.textSecondary, marginTop: 8 },
+  topRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
+  },
+  counter: { fontWeight: "800", color: colors.textPrimary },
+  progressOuter: {
+    height: 8,
+    backgroundColor: colors.muted,
+    borderWidth: 2,
+    borderColor: colors.border,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  progressInner: { height: "100%", backgroundColor: colors.primary },
+  cardWrap: {
+    flex: 1,
+    width: "100%",
+    maxWidth: STUDY_MAX_WIDTH,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+  },
+  card: { flex: 1 },
+  cardInner: { flex: 1, padding: 24, alignItems: "center", justifyContent: "center" },
   label: { fontSize: 11, fontWeight: "900", color: colors.textSecondary, letterSpacing: 2, marginBottom: 18 },
-  cardText: { fontSize: 22, fontWeight: "800", color: colors.textPrimary, textAlign: "center", lineHeight: 30 },
-  bottomRow: { flexDirection: "row", paddingHorizontal: 20, paddingBottom: 24, paddingTop: 4 },
+  cardText: { fontWeight: "800", color: colors.textPrimary, textAlign: "center" },
+  flipHint: { marginTop: 18, color: colors.textSecondary, fontWeight: "700" },
+  bottomRow: { flexDirection: "row", gap: 12, paddingTop: 4 },
+  shortcuts: {
+    textAlign: "center",
+    color: colors.textSecondary,
+    fontSize: 12,
+    paddingBottom: 12,
+  },
 });

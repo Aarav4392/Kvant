@@ -5,6 +5,9 @@ import { useAuth } from "@/src/contexts/AuthContext";
 type BillingCtx = {
   status: BillingStatus | null;
   isPro: boolean;
+  /** AI messages used and allowed today — drives the tutor's usage meter. */
+  used: number;
+  limit: number;
   loading: boolean;
   refresh: () => Promise<void>;
 };
@@ -36,7 +39,16 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   return (
-    <Ctx.Provider value={{ status, isPro: !!status?.is_pro, loading, refresh }}>
+    <Ctx.Provider
+      value={{
+        status,
+        isPro: !!status?.is_pro,
+        used: status?.ai_messages_used ?? 0,
+        limit: status?.ai_messages_limit ?? 0,
+        loading,
+        refresh,
+      }}
+    >
       {children}
     </Ctx.Provider>
   );

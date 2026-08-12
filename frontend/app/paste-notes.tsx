@@ -7,20 +7,23 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  TouchableOpacity,
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+
 import { api } from "@/src/lib/api";
 import { NeoCard } from "@/src/components/NeoCard";
 import { NeoButton } from "@/src/components/NeoButton";
-import { colors, radius } from "@/src/theme";
+import { AppHeader } from "@/src/components/AppHeader";
+import { Screen, AutoGrid, useContentStyle } from "@/src/components/Layout";
+import { useResponsive } from "@/src/hooks/use-responsive";
+import { colors, radius, layout, web } from "@/src/theme";
 
 export default function PasteNotes() {
   const router = useRouter();
+  const { select } = useResponsive();
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{
@@ -30,6 +33,10 @@ export default function PasteNotes() {
     flashcards: { front: string; back: string }[];
     deck_id?: string;
   } | null>(null);
+
+  // Wider once there are generated results to lay out.
+  const maxWidth = result ? layout.wide : layout.reading;
+  const contentStyle = useContentStyle(maxWidth, { top: 12, bottom: 60 });
 
   const generate = async () => {
     if (text.trim().length < 20) {
@@ -49,18 +56,18 @@ export default function PasteNotes() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <Screen>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} testID="paste-notes-back">
-            <Ionicons name="chevron-back" size={28} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Paste Notes</Text>
-          <View style={{ width: 28 }} />
-        </View>
-        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-          <Text style={{ color: colors.textSecondary, marginBottom: 10 }}>
-            Paste lecture notes, textbook content, or anything you want to study. AI will create a summary, key points, and flashcards.
+        <AppHeader
+          title="Paste Notes"
+          onBack={() => router.back()}
+          maxWidth={maxWidth}
+          backTestID="paste-notes-back"
+        />
+        <ScrollView contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
+          <Text style={styles.intro}>
+            Paste lecture notes, textbook content, or anything you want to study. AI will create a
+            summary, key points, and flashcards.
           </Text>
           <TextInput
             value={text}
@@ -68,7 +75,12 @@ export default function PasteNotes() {
             multiline
             placeholder="Paste your notes here…"
             placeholderTextColor={colors.textSecondary}
-            style={styles.textarea}
+            style={[
+              styles.textarea,
+              // Taller editor on desktop, where vertical space is cheap.
+              { minHeight: select({ xs: 200, md: 260, lg: 300 }) },
+              web({ outlineStyle: "none", resize: "vertical" }),
+            ]}
             testID="paste-notes-input"
           />
           <View style={{ height: 14 }} />
@@ -76,14 +88,15 @@ export default function PasteNotes() {
             title="Generate Study Guide"
             onPress={generate}
             loading={loading}
+            disabled={text.trim().length < 20}
             icon={<Ionicons name="sparkles" size={16} color={colors.textPrimary} />}
             testID="generate-button"
           />
 
           {loading ? (
-            <View style={{ marginTop: 20, alignItems: "center" }}>
+            <View style={styles.loadingBox}>
               <ActivityIndicator color={colors.textPrimary} />
-              <Text style={{ marginTop: 6, color: colors.textSecondary }}>Generating with Claude Sonnet 4.5…</Text>
+              <Text style={styles.loadingText}>Generating with Claude Sonnet 4.5…</Text>
             </View>
           ) : null}
 
@@ -91,34 +104,34 @@ export default function PasteNotes() {
             <View style={{ marginTop: 24 }}>
               <NeoCard bg={colors.secondary}>
                 <View style={{ padding: 16 }}>
-                  <Text style={{ fontSize: 18, fontWeight: "900", color: colors.textPrimary }}>{result.title}</Text>
-                  <Text style={{ marginTop: 8, color: colors.textPrimary, lineHeight: 22 }}>{result.summary}</Text>
+                  <Text style={styles.resultTitle}>{result.title}</Text>
+                  <Text style={styles.resultSummary}>{result.summary}</Text>
                 </View>
               </NeoCard>
 
               <View style={{ height: 16 }} />
               <Text style={styles.section}>Key Points</Text>
               {result.key_points.map((p, i) => (
-                <View key={i} style={{ flexDirection: "row", marginBottom: 8 }}>
-                  <Text style={{ fontWeight: "900", color: colors.textPrimary, marginRight: 8 }}>•</Text>
-                  <Text style={{ color: colors.textPrimary, flex: 1, lineHeight: 22 }}>{p}</Text>
+                <View key={i} style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>{p}</Text>
                 </View>
               ))}
 
               <View style={{ height: 16 }} />
               <Text style={styles.section}>Flashcards ({result.flashcards.length})</Text>
-              {result.flashcards.map((c, i) => (
-                <View key={i} style={{ marginBottom: 10 }}>
-                  <NeoCard>
+              <AutoGrid min={260} gap={12}>
+                {result.flashcards.map((c, i) => (
+                  <NeoCard key={i}>
                     <View style={{ padding: 14 }}>
-                      <Text style={{ fontWeight: "800", color: colors.textPrimary }}>{c.front}</Text>
-                      <Text style={{ color: colors.textSecondary, marginTop: 6 }}>{c.back}</Text>
+                      <Text style={styles.cardFront}>{c.front}</Text>
+                      <Text style={styles.cardBack}>{c.back}</Text>
                     </View>
                   </NeoCard>
-                </View>
-              ))}
+                ))}
+              </AutoGrid>
 
-              <View style={{ height: 14 }} />
+              <View style={{ height: 18 }} />
               {result.deck_id ? (
                 <NeoButton
                   title="Open Deck"
@@ -130,16 +143,13 @@ export default function PasteNotes() {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8 },
-  title: { fontSize: 20, fontWeight: "900", color: colors.textPrimary },
+  intro: { color: colors.textSecondary, marginBottom: 10, lineHeight: 21, maxWidth: 620 },
   textarea: {
-    minHeight: 220,
     borderWidth: 2,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -149,5 +159,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     textAlignVertical: "top",
   },
+  loadingBox: { marginTop: 20, alignItems: "center" },
+  loadingText: { marginTop: 6, color: colors.textSecondary },
+  resultTitle: { fontSize: 18, fontWeight: "900", color: colors.textPrimary },
+  resultSummary: { marginTop: 8, color: colors.textPrimary, lineHeight: 22 },
   section: { fontSize: 16, fontWeight: "900", color: colors.textPrimary, marginBottom: 10 },
+  bulletRow: { flexDirection: "row", marginBottom: 8, maxWidth: 720 },
+  bullet: { fontWeight: "900", color: colors.textPrimary, marginRight: 8 },
+  bulletText: { color: colors.textPrimary, flex: 1, lineHeight: 22 },
+  cardFront: { fontWeight: "800", color: colors.textPrimary },
+  cardBack: { color: colors.textSecondary, marginTop: 6 },
 });

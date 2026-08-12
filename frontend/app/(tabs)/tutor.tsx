@@ -4,53 +4,32 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  TouchableOpacity,
+  Pressable,
   KeyboardAvoidingView,
   Platform,
   TextInput,
   ActivityIndicator,
-  Dimensions,
   Animated,
   Alert,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import Svg, { Circle, Ellipse, Path } from "react-native-svg";
+
 import { api } from "@/src/lib/api";
 import { useBilling } from "@/src/contexts/BillingContext";
 import { AcePlusBanner } from "@/src/components/AcePlusBanner";
-import { colors, radius } from "@/src/theme";
+import { JackieBird } from "@/src/components/JackieBird";
+import { IconButton } from "@/src/components/IconButton";
+import { Screen, Bounded } from "@/src/components/Layout";
+import { useResponsive } from "@/src/hooks/use-responsive";
+import { colors, radius, layout, pointer, web } from "@/src/theme";
 import { confirmAction } from "@/src/lib/confirm";
 
 type Message = { role: "user" | "assistant"; text: string };
 type Session = { session_id: string; preview: string; last_time: string; message_count: number };
 
-const SCREEN_WIDTH = Dimensions.get("window").width;
-const SIDEBAR_WIDTH = Math.min(280, SCREEN_WIDTH * 0.75);
-
-// Simple RED bird mascot (Jackie) - Twitter-style, facing right
-const JackieBird = ({ size = 36 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 100 100">
-    {/* Main body - simple oval facing right */}
-    <Ellipse cx="45" cy="50" rx="28" ry="24" fill="#E53935" />
-    {/* Head - overlapping circle */}
-    <Circle cx="60" cy="38" r="20" fill="#E53935" />
-    {/* Wing */}
-    <Ellipse cx="35" cy="52" rx="15" ry="10" fill="#C62828" />
-    {/* Tail feathers - pointing left */}
-    <Path d="M18 45 L5 35 L8 48 Z" fill="#C62828" />
-    <Path d="M18 50 L3 50 L8 55 Z" fill="#E53935" />
-    <Path d="M18 55 L5 65 L10 55 Z" fill="#C62828" />
-    {/* Beak - pointing right */}
-    <Path d="M78 38 L92 42 L78 46 Z" fill="#FFB300" />
-    {/* Eye - simple dot */}
-    <Circle cx="70" cy="35" r="4" fill="#1A1A2E" />
-    {/* Eye shine */}
-    <Circle cx="71" cy="34" r="1.5" fill="white" />
-    {/* Belly highlight */}
-    <Ellipse cx="48" cy="55" rx="12" ry="10" fill="#EF5350" />
-  </Svg>
-);
+// Far enough off-screen to hide the drawer at any phone width.
+const DRAWER_HIDDEN = -360;
 
 export default function Tutor() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -60,12 +39,20 @@ export default function Tutor() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loadingSessions, setLoadingSessions] = useState(false);
-  
+
   const listRef = useRef<FlatList>(null);
-  const slideAnim = useRef(new Animated.Value(-SIDEBAR_WIDTH)).current;
-  
+  const slideAnim = useRef(new Animated.Value(DRAWER_HIDDEN)).current;
+
+  const insets = useSafeAreaInsets();
+  const { width, isCompact, select } = useResponsive();
+  // Pin the conversation list only at xl: at lg the SideNav is already taking
+  // 232px and a second fixed column would squeeze the transcript.
+  const pinned = select({ xs: false, xl: true });
+  const drawerWidth = Math.min(300, Math.max(240, width * 0.82));
+
   const { isPro, used, limit, refresh } = useBilling();
-  const atLimit = !isPro && used >= limit;
+  // limit is 0 until billing status loads — don't lock the composer meanwhile.
+  const atLimit = !isPro && limit > 0 && used >= limit;
 
   // Load sessions
   const loadSessions = useCallback(async () => {
@@ -91,24 +78,26 @@ export default function Tutor() {
         }
       } catch {}
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [sessionId]);
 
-  // Sidebar animation
+  // Drawer animation (phones only — the desktop sidebar is always visible).
   useEffect(() => {
     Animated.timing(slideAnim, {
-      toValue: sidebarOpen ? 0 : -SIDEBAR_WIDTH,
+      toValue: sidebarOpen ? 0 : DRAWER_HIDDEN,
       duration: 250,
       useNativeDriver: true,
     }).start();
   }, [sidebarOpen, slideAnim]);
 
-  // Load sessions when sidebar opens
+  // The desktop sidebar is visible from the start, so load its list eagerly.
   useEffect(() => {
-    if (sidebarOpen) {
+    if (pinned || sidebarOpen) {
       loadSessions();
     }
-  }, [sidebarOpen, loadSessions]);
+  }, [pinned, sidebarOpen, loadSessions]);
 
   const send = async () => {
     const text = input.trim();
@@ -150,13 +139,22 @@ export default function Tutor() {
         try {
           await api.clearChatHistory(sessionId);
           setMessages([]);
-          Alert.alert("Done!", "Chat history cleared.");
           loadSessions();
         } catch (e: any) {
           Alert.alert("Error", e.message || "Couldn't clear history.");
         }
       },
     });
+  };
+
+  // On web, Enter sends and Shift+Enter inserts a newline — what every chat
+  // app on a keyboard does. Touch keyboards keep the newline behaviour.
+  const handleKeyPress = (e: any) => {
+    if (Platform.OS !== "web") return;
+    if (e?.nativeEvent?.key === "Enter" && !e?.nativeEvent?.shiftKey) {
+      e.preventDefault?.();
+      send();
+    }
   };
 
   const renderMessage = ({ item }: { item: Message }) => {
@@ -168,283 +166,286 @@ export default function Tutor() {
             <JackieBird size={36} />
           </View>
         )}
-        <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
-          <Text style={styles.bubbleText}>{item.text}</Text>
+        <View
+          style={[
+            styles.bubble,
+            // Full-width bubbles are unreadable on a desktop window.
+            { maxWidth: isCompact ? "82%" : 600 },
+            isUser ? styles.bubbleUser : styles.bubbleBot,
+          ]}
+        >
+          <Text style={styles.bubbleText} selectable>
+            {item.text}
+          </Text>
         </View>
       </View>
     );
   };
 
   const renderSessionItem = ({ item }: { item: Session }) => (
-    <TouchableOpacity
+    <Pressable
       style={[
         styles.sessionItem,
         item.session_id === sessionId && styles.sessionItemActive,
+        pointer,
       ]}
       onPress={() => selectSession(item.session_id)}
-      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityState={{ selected: item.session_id === sessionId }}
     >
-      <View style={styles.sessionContent}>
-        <Text style={styles.sessionPreview} numberOfLines={2}>
-          {item.preview || "New conversation"}
-        </Text>
-        <Text style={styles.sessionMeta}>
-          {item.message_count} messages
-        </Text>
-      </View>
-    </TouchableOpacity>
+      <Text style={styles.sessionPreview} numberOfLines={2}>
+        {item.preview || "New conversation"}
+      </Text>
+      <Text style={styles.sessionMeta}>{item.message_count} messages</Text>
+    </Pressable>
+  );
+
+  const sessionList = (
+    <>
+      <Pressable style={[styles.newChatBtn, pointer]} onPress={startNewChat} accessibilityRole="button">
+        <Ionicons name="add-circle-outline" size={20} color={colors.textPrimary} />
+        <Text style={styles.newChatText}>New Chat</Text>
+      </Pressable>
+
+      {loadingSessions ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator color={colors.textPrimary} />
+        </View>
+      ) : (
+        <FlatList
+          style={{ flex: 1 }}
+          data={sessions}
+          keyExtractor={(s) => s.session_id}
+          renderItem={renderSessionItem}
+          contentContainerStyle={{ paddingBottom: 20 }}
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>No conversations yet. Start chatting with Jackie!</Text>
+          }
+        />
+      )}
+    </>
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => setSidebarOpen(true)}
-          style={styles.headerBtn}
-          testID="tutor-sidebar-toggle"
-        >
-          <Ionicons name="menu" size={26} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <View style={styles.headerAvatarContainer}>
-            <JackieBird size={32} />
+    <Screen>
+      <View style={{ flex: 1, flexDirection: "row" }}>
+        {/* Desktop: pinned conversation list */}
+        {pinned ? (
+          <View style={styles.pinnedSidebar}>
+            <View style={styles.sidebarHeader}>
+              <Text style={styles.sidebarTitle}>Conversations</Text>
+            </View>
+            {sessionList}
           </View>
-          <Text style={styles.headerTitle}>Jackie</Text>
+        ) : null}
+
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {/* Header */}
+          <View style={styles.header}>
+            {!pinned ? (
+              <IconButton
+                name="menu"
+                size={26}
+                label="Show conversations"
+                onPress={() => setSidebarOpen(true)}
+                testID="tutor-sidebar-toggle"
+              />
+            ) : (
+              <View style={{ width: 8 }} />
+            )}
+            <View style={styles.headerCenter}>
+              <JackieBird size={32} />
+              <Text style={styles.headerTitle}>Jackie</Text>
+            </View>
+            <IconButton
+              name="trash-outline"
+              size={22}
+              label="Clear this chat"
+              onPress={clearCurrentHistory}
+              testID="tutor-clear-history"
+            />
+          </View>
+
+          {/* Chat Area */}
+          <KeyboardAvoidingView
+            style={styles.chatArea}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
+          >
+            {atLimit && (
+              <Bounded maxWidth={layout.chat} style={{ paddingTop: 12 }}>
+                <AcePlusBanner variant="urgent" used={used} limit={limit} testID="tutor-ace-banner" />
+              </Bounded>
+            )}
+
+            {messages.length === 0 && !loading ? (
+              <View style={styles.empty}>
+                <JackieBird size={80} />
+                <Text style={styles.emptyTitle}>Hi! I&apos;m Jackie! 🐥</Text>
+                <Text style={styles.emptySubtitle}>
+                  Your cute AI study buddy. Ask me anything about your studies — I&apos;m here to help
+                  you learn and grow!
+                </Text>
+                <Text style={styles.emptyHint}>Let&apos;s spread our wings and learn together! ✨</Text>
+              </View>
+            ) : (
+              <FlatList
+                ref={listRef}
+                data={messages}
+                keyExtractor={(_, i) => `msg_${i}`}
+                renderItem={renderMessage}
+                contentContainerStyle={styles.msgList}
+                onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+                onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
+              />
+            )}
+
+            {loading && (
+              <Bounded maxWidth={layout.chat} style={styles.typingContainer}>
+                <JackieBird size={32} />
+                <View style={styles.typingBubble}>
+                  <ActivityIndicator size="small" color={colors.textPrimary} />
+                  <Text style={styles.typingText}>Jackie is thinking...</Text>
+                </View>
+              </Bounded>
+            )}
+
+            {/* Input Bar */}
+            <View style={[styles.inputBar, { paddingBottom: 12 + (isCompact ? insets.bottom : 0) }]}>
+              <Bounded maxWidth={layout.chat} gutter={0} style={styles.inputRow}>
+                <TextInput
+                  style={[styles.input, web({ outlineStyle: "none" })]}
+                  placeholder={atLimit ? "Upgrade to Kvant+ to continue" : "Ask Jackie anything..."}
+                  placeholderTextColor={colors.textSecondary}
+                  value={input}
+                  onChangeText={setInput}
+                  editable={!atLimit}
+                  multiline
+                  maxLength={2000}
+                  onKeyPress={handleKeyPress}
+                  onSubmitEditing={send}
+                  accessibilityLabel="Message Jackie"
+                />
+                <IconButton
+                  name="send"
+                  size={20}
+                  boxed
+                  label="Send message"
+                  color={!input.trim() || loading || atLimit ? colors.textSecondary : colors.textPrimary}
+                  disabled={!input.trim() || loading || atLimit}
+                  onPress={send}
+                  style={[
+                    styles.sendBtn,
+                    (!input.trim() || loading || atLimit) && styles.sendBtnDisabled,
+                  ]}
+                  testID="tutor-send-btn"
+                />
+              </Bounded>
+              {!isPro && !atLimit && limit > 0 && (
+                <Text style={styles.usageText}>
+                  {used}/{limit} messages today • Upgrade for unlimited
+                </Text>
+              )}
+            </View>
+          </KeyboardAvoidingView>
         </View>
-        <TouchableOpacity
-          onPress={clearCurrentHistory}
-          style={styles.headerBtn}
-          testID="tutor-clear-history"
-        >
-          <Ionicons name="trash-outline" size={22} color={colors.textPrimary} />
-        </TouchableOpacity>
       </View>
 
-      {/* Sidebar Overlay */}
-      {sidebarOpen && (
-        <TouchableOpacity
+      {/* Phone: slide-in drawer */}
+      {!pinned && sidebarOpen && (
+        <Pressable
           style={styles.overlay}
-          activeOpacity={1}
           onPress={() => setSidebarOpen(false)}
+          accessibilityLabel="Close conversations"
         />
       )}
-
-      {/* Sidebar */}
-      <Animated.View
-        style={[
-          styles.sidebar,
-          { transform: [{ translateX: slideAnim }] },
-        ]}
-      >
-        <View style={styles.sidebarHeader}>
-          <Text style={styles.sidebarTitle}>Conversations</Text>
-          <TouchableOpacity onPress={() => setSidebarOpen(false)}>
-            <Ionicons name="close" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
-        </View>
-        
-        <TouchableOpacity
-          style={styles.newChatBtn}
-          onPress={startNewChat}
-          activeOpacity={0.7}
+      {!pinned && (
+        <Animated.View
+          style={[
+            styles.drawer,
+            {
+              width: drawerWidth,
+              // Screen's SafeAreaView already offsets the notch.
+              paddingTop: 12,
+              paddingBottom: insets.bottom,
+              transform: [{ translateX: slideAnim }],
+            },
+          ]}
         >
-          <Ionicons name="add-circle-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.newChatText}>New Chat</Text>
-        </TouchableOpacity>
-
-        {loadingSessions ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator color={colors.textPrimary} />
+          <View style={styles.sidebarHeader}>
+            <Text style={styles.sidebarTitle}>Conversations</Text>
+            <IconButton name="close" label="Close" onPress={() => setSidebarOpen(false)} />
           </View>
-        ) : (
-          <FlatList
-            data={sessions}
-            keyExtractor={(s) => s.session_id}
-            renderItem={renderSessionItem}
-            contentContainerStyle={{ paddingBottom: 20 }}
-            ListEmptyComponent={
-              <Text style={styles.emptyText}>No conversations yet. Start chatting with Jackie!</Text>
-            }
-          />
-        )}
-      </Animated.View>
-
-      {/* Chat Area */}
-      <KeyboardAvoidingView
-        style={styles.chatArea}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
-      >
-        {atLimit && (
-          <AcePlusBanner variant="urgent" used={used} limit={limit} testID="tutor-ace-banner" />
-        )}
-
-        {messages.length === 0 && !loading ? (
-          <View style={styles.empty}>
-            <View style={styles.emptyAvatarContainer}>
-              <JackieBird size={80} />
-            </View>
-            <Text style={styles.emptyTitle}>Hi! I'm Jackie! 🐥</Text>
-            <Text style={styles.emptySubtitle}>
-              Your cute AI study buddy. Ask me anything about your studies — I'm here to help you learn and grow!
-            </Text>
-            <Text style={styles.emptyHint}>
-              Let's spread our wings and learn together! ✨
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            ref={listRef}
-            data={messages}
-            keyExtractor={(_, i) => `msg_${i}`}
-            renderItem={renderMessage}
-            contentContainerStyle={styles.msgList}
-            onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-            onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
-          />
-        )}
-
-        {loading && (
-          <View style={styles.typingContainer}>
-            <View style={styles.typingAvatarContainer}>
-              <JackieBird size={32} />
-            </View>
-            <View style={styles.typingBubble}>
-              <ActivityIndicator size="small" color={colors.textPrimary} />
-              <Text style={styles.typingText}>Jackie is thinking...</Text>
-            </View>
-          </View>
-        )}
-
-        {/* Input Bar */}
-        <View style={styles.inputBar}>
-          <TextInput
-            style={styles.input}
-            placeholder={atLimit ? "Upgrade to Kvant+ to continue" : "Ask Jackie anything..."}
-            placeholderTextColor={colors.textSecondary}
-            value={input}
-            onChangeText={setInput}
-            editable={!atLimit}
-            multiline
-            maxLength={2000}
-            onSubmitEditing={send}
-          />
-          <TouchableOpacity
-            style={[styles.sendBtn, (!input.trim() || loading || atLimit) && styles.sendBtnDisabled]}
-            onPress={send}
-            disabled={!input.trim() || loading || atLimit}
-            testID="tutor-send-btn"
-          >
-            <Ionicons
-              name="send"
-              size={20}
-              color={!input.trim() || loading || atLimit ? colors.textSecondary : colors.textPrimary}
-            />
-          </TouchableOpacity>
-        </View>
-
-        {!isPro && !atLimit && (
-          <Text style={styles.usageText}>
-            {used}/{limit} messages today • Upgrade for unlimited
-          </Text>
-        )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          {sessionList}
+        </Animated.View>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  
   // Header
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderBottomWidth: 2,
     borderBottomColor: colors.border,
     backgroundColor: colors.surface,
   },
-  headerBtn: {
-    padding: 8,
+  headerCenter: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerTitle: { fontSize: 18, fontWeight: "900", color: colors.textPrimary },
+
+  // Conversation list (shared by the pinned sidebar and the phone drawer)
+  pinnedSidebar: {
+    width: 280,
+    borderRightWidth: 2,
+    borderRightColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingTop: 12,
   },
-  headerCenter: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  headerAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    marginRight: 8,
-  },
-  headerAvatarContainer: {
-    width: 32,
-    height: 32,
-    marginRight: 8,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: colors.textPrimary,
-  },
-  
-  // Sidebar
   overlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(0,0,0,0.4)",
     zIndex: 10,
   },
-  sidebar: {
+  drawer: {
     position: "absolute",
     top: 0,
     left: 0,
     bottom: 0,
-    width: SIDEBAR_WIDTH,
     backgroundColor: colors.surface,
     borderRightWidth: 2,
     borderRightColor: colors.border,
     zIndex: 20,
-    paddingTop: Platform.OS === "ios" ? 60 : 40,
   },
   sidebarHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
+    paddingLeft: 16,
+    paddingRight: 8,
     paddingBottom: 12,
+    minHeight: 44,
     borderBottomWidth: 2,
     borderBottomColor: colors.border,
   },
-  sidebarTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: colors.textPrimary,
-  },
+  sidebarTitle: { fontSize: 18, fontWeight: "900", color: colors.textPrimary },
   newChatBtn: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
     margin: 12,
     padding: 12,
+    minHeight: layout.touchTarget,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     borderWidth: 2,
     borderColor: colors.border,
   },
-  newChatText: {
-    marginLeft: 8,
-    fontWeight: "800",
-    color: colors.textPrimary,
-  },
+  newChatText: { fontWeight: "800", color: colors.textPrimary },
   sessionItem: {
     marginHorizontal: 12,
     marginVertical: 4,
@@ -454,49 +455,23 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.border,
   },
-  sessionItemActive: {
-    backgroundColor: colors.secondary,
-  },
-  sessionContent: {
-    flex: 1,
-  },
-  sessionPreview: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.textPrimary,
-  },
-  sessionMeta: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 4,
-  },
-  loadingContainer: {
-    padding: 20,
-    alignItems: "center",
-  },
-  emptyText: {
-    padding: 20,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
-  
+  sessionItemActive: { backgroundColor: colors.secondary },
+  sessionPreview: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
+  sessionMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 4 },
+  loadingContainer: { padding: 20, alignItems: "center" },
+  emptyText: { padding: 20, color: colors.textSecondary, textAlign: "center" },
+
   // Chat Area
   chatArea: { flex: 1 },
-  msgList: { padding: 16, paddingBottom: 8 },
-  msgRow: {
-    flexDirection: "row",
-    marginBottom: 12,
-    alignItems: "flex-start",
+  msgList: {
+    padding: 16,
+    paddingBottom: 8,
+    width: "100%",
+    maxWidth: layout.chat,
+    alignSelf: "center",
   },
-  msgRowUser: {
-    justifyContent: "flex-end",
-  },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    marginRight: 8,
-  },
+  msgRow: { flexDirection: "row", marginBottom: 12, alignItems: "flex-start" },
+  msgRowUser: { justifyContent: "flex-end" },
   avatarContainer: {
     width: 36,
     height: 36,
@@ -505,74 +480,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   bubble: {
-    maxWidth: "75%",
     padding: 12,
     borderRadius: radius.md,
     borderWidth: 2,
     borderColor: colors.border,
   },
-  bubbleUser: {
-    backgroundColor: colors.primary,
-  },
-  bubbleBot: {
-    backgroundColor: colors.surface,
-  },
-  bubbleText: {
-    fontSize: 15,
-    color: colors.textPrimary,
-    lineHeight: 22,
-  },
-  
+  bubbleUser: { backgroundColor: colors.primary },
+  bubbleBot: { backgroundColor: colors.surface },
+  bubbleText: { fontSize: 15, color: colors.textPrimary, lineHeight: 22 },
+
   // Empty State
-  empty: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 32,
-  },
-  emptyAvatarContainer: {
-    marginBottom: 16,
-  },
-  emptyAvatar: {
-    width: 100,
-    height: 100,
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    fontSize: 24,
-    fontWeight: "900",
-    color: colors.textPrimary,
-    marginBottom: 8,
-  },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 },
+  emptyTitle: { fontSize: 24, fontWeight: "900", color: colors.textPrimary, marginTop: 8 },
   emptySubtitle: {
     fontSize: 16,
     color: colors.textSecondary,
     textAlign: "center",
     lineHeight: 24,
-    marginBottom: 12,
+    maxWidth: 460,
   },
-  emptyHint: {
-    fontSize: 14,
-    color: colors.textPrimary,
-    fontWeight: "700",
-  },
-  
+  emptyHint: { fontSize: 14, color: colors.textPrimary, fontWeight: "700" },
+
   // Typing Indicator
-  typingContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  typingAvatarContainer: {
-    marginRight: 8,
-  },
-  typingAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    marginRight: 8,
-  },
+  typingContainer: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
   typingBubble: {
     flexDirection: "row",
     alignItems: "center",
@@ -582,25 +512,21 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.border,
   },
-  typingText: {
-    marginLeft: 8,
-    color: colors.textSecondary,
-    fontSize: 13,
-  },
-  
+  typingText: { marginLeft: 8, color: colors.textSecondary, fontSize: 13 },
+
   // Input Bar
   inputBar: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    padding: 12,
+    paddingTop: 12,
+    paddingHorizontal: 12,
     borderTopWidth: 2,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
+  inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
   input: {
     flex: 1,
-    minHeight: 44,
-    maxHeight: 120,
+    minHeight: layout.touchTarget,
+    maxHeight: 140,
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: colors.muted,
@@ -609,25 +535,17 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     fontSize: 16,
     color: colors.textPrimary,
-    marginRight: 10,
   },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
+    width: layout.touchTarget,
+    height: layout.touchTarget,
     backgroundColor: colors.primary,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  sendBtnDisabled: {
-    backgroundColor: colors.muted,
-  },
+  sendBtnDisabled: { backgroundColor: colors.muted },
   usageText: {
     textAlign: "center",
     color: colors.textSecondary,
     fontSize: 12,
-    paddingBottom: 8,
+    paddingTop: 8,
   },
 });
